@@ -54,7 +54,14 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     }
     if (ls == AppLifecycleState.resumed) {
       final notif = sl<NotificationService>();
-      if (notif.isEnabled) notif.rescheduleAll();
+      if (notif.isEnabled || notif.isSpiritualEnabled) notif.rescheduleAll();
+
+      // Uygulama açıkken gün değiştiyse bugünün planını baştan yükle.
+      final bloc = context.read<KazaBloc>();
+      final state = bloc.state;
+      if (state is KazaLoaded && !state.isTodayLogCurrent) {
+        bloc.add(LoadKazaMetrics(state.userId));
+      }
     }
   }
 

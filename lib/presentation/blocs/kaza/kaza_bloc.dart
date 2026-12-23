@@ -110,6 +110,7 @@ class KazaBloc extends Bloc<KazaEvent, KazaState> {
         metrics: metrics,
         todayLog: today,
         userPlan: plan,
+        planMode: KazaLoaded.modeForTarget(plan?.dailyTargetPerVakit),
         pendingChanges: _kazaRepo.pendingChanges(event.userId),
       ));
     } catch (e) {
@@ -133,9 +134,9 @@ class KazaBloc extends Bloc<KazaEvent, KazaState> {
       );
 
       // 2. Günlük kaydı güncelle.
-      final todayCompleted = Map<String, int>.from(
-          loaded.todayLog?.completedToday ??
-              {for (final k in updated.totalDebts.keys) k: 0});
+      final todayCompleted = {
+        for (final k in updated.totalDebts.keys) k: loaded.completedTodayFor(k),
+      };
       todayCompleted[event.prayerVakit] =
           ((todayCompleted[event.prayerVakit] ?? 0) + event.amount)
               .clamp(0, loaded.dailyTargetPerVakit);

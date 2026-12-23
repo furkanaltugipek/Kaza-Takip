@@ -46,7 +46,8 @@ Future<void> initDependencies() async {
   await notificationService.init();
   sl.registerSingleton<NotificationService>(notificationService);
   // Açıksa, açılışta önümüzdeki günlerin vakitlerini yeniden planla.
-  if (notificationService.isEnabled) {
+  if (notificationService.isEnabled ||
+      notificationService.isSpiritualEnabled) {
     // Beklemeden arka planda planla — açılışı yavaşlatma.
     notificationService.rescheduleAll();
   }

@@ -110,6 +110,10 @@ class _WizardPageState extends State<WizardPage> {
                   page: _page,
                   // Yüklenme dışında her zaman geri dönebilsin.
                   onBack: (_page > 0 && state is! KazaLoading) ? _back : null,
+                  // Masaüstünde sistem geri tuşu yok; ilk adımdan çıkış için.
+                  onClose: (_page == 0 && Navigator.of(context).canPop())
+                      ? () => Navigator.of(context).pop()
+                      : null,
                 ),
                 Expanded(
                   child: PageView(
@@ -158,7 +162,8 @@ class _WizardPageState extends State<WizardPage> {
 class _Header extends StatelessWidget {
   final int page;
   final VoidCallback? onBack;
-  const _Header({required this.page, this.onBack});
+  final VoidCallback? onClose;
+  const _Header({required this.page, this.onBack, this.onClose});
 
   static const _titles = [
     'Doğum Tarihi',
@@ -205,6 +210,13 @@ class _Header extends StatelessWidget {
                       icon: const Icon(Icons.arrow_back_ios_new,
                           color: Colors.white, size: 18),
                       onPressed: onBack,
+                    )
+                  else if (onClose != null)
+                    IconButton(
+                      icon: const Icon(Icons.close,
+                          color: Colors.white, size: 22),
+                      tooltip: 'Kapat',
+                      onPressed: onClose,
                     )
                   else
                     const SizedBox(width: 48),
