@@ -51,6 +51,10 @@ class PrayerTimesTopBar extends StatelessWidget {
   }
 }
 
+/// Türkçe büyük harf: i → İ, ı → I.
+String _upperTr(String s) =>
+    s.replaceAll('i', 'İ').replaceAll('ı', 'I').toUpperCase();
+
 // ── Dış kabuk — Mihrab kart + filigran + tarih başlığı + dini gün uyarısı ────
 
 class _Shell extends StatelessWidget {
@@ -60,8 +64,9 @@ class _Shell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hijri = HijriDate.fromGregorian(DateTime.now());
-    final event = IslamicEvents.eventFor(hijri);
+    final now = DateTime.now();
+    final hijri = HijriDate.fromGregorian(now);
+    final event = IslamicEvents.eventFor(now);
 
     return MihrabCard(
       background: AppColors.paper,
@@ -128,7 +133,7 @@ class _DateHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                dayName.toUpperCase(),
+                _upperTr(dayName),
                 style: AppTextStyles.bodySmall.copyWith(
                   color: AppColors.matteGoldDark,
                   letterSpacing: 1.6,
@@ -653,7 +658,7 @@ class _IznikTile extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                item.label.toUpperCase(),
+                _upperTr(item.label),
                 style: AppTextStyles.prayerLabel.copyWith(
                   color: isCompleted
                       ? AppColors.matteGoldLight

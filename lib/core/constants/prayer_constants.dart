@@ -40,6 +40,14 @@ class PrayerConstants {
   static const double avgMenstrualDaysPerMonth = 7.0;
   static const double avgMenstrualPrayersSkippedPerMonth = 35.0; // 7 days * 5 prayers
 
+  // Hanefî mezhebinde hayz en az 3, en çok 10 gündür.
+  static const int defaultHayzDays = 7;
+  static const int minHayzDays = 3;
+  static const int maxHayzDays = 10;
+
+  // Bu yaştan sonrası için hayz günü düşülmez (borç eksik çıkmasın diye).
+  static const int hayzEndAge = 50;
+
   // Ramadan: avg fasting days per year
   static const double avgRamadanDays = 29.5;
 }

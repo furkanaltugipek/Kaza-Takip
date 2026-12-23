@@ -15,6 +15,7 @@ abstract class KazaRepository {
   // ── Yeni veri katmanı API'si (KazaMetrics / DailyLog / UserPlan) ────────────
 
   /// Kullanıcının güncel metriklerini döndürür (yoksa boş metrik).
+  /// Seri alanları günlük kayıtlardan türetilir.
   Future<KazaMetrics> getMetrics(String userId);
 
   /// Bir vakit için [delta] kadar kaza tamamlandığını işler.
@@ -37,8 +38,12 @@ abstract class KazaRepository {
   Future<UserPlan?> getUserPlan(String userId);
   Future<void> saveUserPlan(String userId, UserPlan plan);
 
+  /// Bulut yedeği bu kurulumda yapılandırılmış mı?
+  bool get isCloudAvailable;
+
   /// Biriken yerel durumu TEK batch ile Firestore'a gönderir.
-  Future<void> syncWithCloud(String userId);
+  /// Bulut yapılandırılmamışsa hiçbir şey göndermez ve false döner.
+  Future<bool> syncWithCloud(String userId);
 
   /// Henüz buluta gönderilmemiş yerel değişiklik sayısı.
   int pendingChanges(String userId);

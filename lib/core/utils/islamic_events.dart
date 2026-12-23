@@ -1,10 +1,9 @@
 import 'hijri_converter.dart';
 
-/// Önemli dini gün ve geceleri tutan basit yardımcı sınıf.
+/// Önemli dini gün ve geceler — Diyanet'in resmî listesiyle aynı günlerde.
 ///
-/// Anahtar "MM-DD" biçiminde (ay-gün), değer Türkçe etkinlik adıdır.
-/// Yıla bağlı tek gün gerektiren etkinlikler için tek anahtar, çok günlü olanlar
-/// için her gün ayrı anahtar tutulur.
+/// Anahtar "ay-gün" biçimindedir. Kandiller, gecenin başladığı günle yazılır:
+/// Miraç 27 Recep gecesidir, yani 26 Recep akşamı.
 class IslamicEvents {
   IslamicEvents._();
 
@@ -15,19 +14,18 @@ class IslamicEvents {
     '1-10': 'Aşure Günü',
 
     // Rebiülevvel
-    '3-12': 'Mevlid Kandili',
+    '3-11': 'Mevlid Kandili',
 
     // Recep
     '7-1': 'Üç Ayların Başlangıcı',
-    '7-5': 'Regaib Kandili',
-    '7-27': 'Miraç Kandili',
+    '7-26': 'Miraç Kandili',
 
     // Şaban
-    '8-15': 'Berat Kandili',
+    '8-14': 'Berat Kandili',
 
     // Ramazan
     '9-1': 'Ramazan Ayının İlk Günü',
-    '9-27': 'Kadir Gecesi',
+    '9-26': 'Kadir Gecesi',
 
     // Şevval
     '10-1': 'Ramazan Bayramı (1. Gün)',
@@ -42,14 +40,22 @@ class IslamicEvents {
     '12-13': 'Kurban Bayramı (4. Gün)',
   };
 
-  /// Verilen Hicri tarih bir etkinliğe denk geliyorsa adını döndürür.
-  static String? eventFor(HijriDate hijri) {
-    return _events['${hijri.month}-${hijri.day}'];
+  /// Verilen günün etkinliği (yoksa null). Aynı güne iki etkinlik düşebilir.
+  static String? eventFor(DateTime date) {
+    final hijri = HijriDate.fromGregorian(date);
+    final names = [
+      if (_events['${hijri.month}-${hijri.day}'] case final name?) name,
+      if (_isRegaib(date)) 'Regaib Kandili',
+    ];
+    return names.isEmpty ? null : names.join(' ve ');
   }
 
-  /// Bugünün etkinliği (varsa).
-  static String? today() {
-    final hijri = HijriDate.fromGregorian(DateTime.now());
-    return eventFor(hijri);
+  /// Regaib, Recep'in ilk cuma gecesidir: ilk cumadan önceki perşembe akşamı.
+  /// Recep cuma başlarsa bu perşembe henüz bir önceki aydadır.
+  static bool _isRegaib(DateTime date) {
+    if (date.weekday != DateTime.thursday) return false;
+    final friday = HijriDate.fromGregorian(
+        DateTime(date.year, date.month, date.day + 1));
+    return friday.month == 7 && friday.day <= 7;
   }
 }

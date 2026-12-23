@@ -76,6 +76,59 @@ void main() {
     });
   });
 
+  group('hayz günleri', () {
+    test('varsayılan olarak düşülmez', () {
+      final r = PrayerCalculator.calculate(
+        birthDate: DateTime(1990, 5, 15),
+        pubertyAge: 12,
+        prayerStartDate: DateTime(2015, 1, 1),
+      );
+      expect(r.hayzDays, 0);
+      expect(r.totalDays, 4614);
+    });
+
+    test('ergenlikten namaza başlangıca kadar her ay düşülür', () {
+      final r = PrayerCalculator.calculate(
+        birthDate: DateTime(1990, 5, 15),
+        pubertyAge: 12,
+        prayerStartDate: DateTime(2015, 1, 1),
+        estimatedOffDays: 40,
+        hayzDaysPerMonth: 7,
+      );
+      expect(r.hayzDays, 1061); // 4614 / 30,4375 × 7
+      expect(r.totalDays, 4614 - 1061 - 40);
+    });
+
+    test('50 yaşından sonrası için düşülmez', () {
+      int hayz(DateTime start) => PrayerCalculator.calculate(
+            birthDate: DateTime(1950, 5, 15),
+            pubertyAge: 12,
+            prayerStartDate: start,
+            hayzDaysPerMonth: 7,
+          ).hayzDays;
+      expect(hayz(DateTime(2015)), hayz(DateTime(2000, 5, 15)));
+    });
+
+    test('namaza ergenlikten önce başlandıysa borç ve hayz sıfırdır', () {
+      final r = PrayerCalculator.calculate(
+        birthDate: DateTime(1990, 5, 15),
+        pubertyAge: 12,
+        prayerStartDate: DateTime(2000),
+        hayzDaysPerMonth: 7,
+      );
+      expect((r.hayzDays, r.totalDays), (0, 0));
+    });
+  });
+
+  test('yaz saati farkı hesaptan gün eksiltmez', () {
+    final r = PrayerCalculator.calculate(
+      birthDate: DateTime(1990, 1, 15),
+      pubertyAge: 12,
+      prayerStartDate: DateTime(2002, 7, 15),
+    );
+    expect(r.totalDays, 181);
+  });
+
   group('PrayerCalculator helpers', () {
     test('toRakats returns correct rakat counts', () {
       final counts = {for (final k in PrayerConstants.prayerKeys) k: 1};

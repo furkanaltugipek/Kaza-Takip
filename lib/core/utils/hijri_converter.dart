@@ -1,7 +1,10 @@
-/// Lightweight, dependency-free Hijri (Islamic) calendar converter.
+/// Diyanet takvimine göre Hicri tarih — tamamen çevrimdışı.
 ///
-/// Uses the Kuwaiti tabular algorithm — accurate enough for daily display and
-/// fully offline (no network, no extra package required).
+/// Ay başlangıçları Diyanet'in resmî "Dini Günler Listesi"nden alınmıştır
+/// (vakithesaplama.diyanet.gov.tr, 2025–2035). Diyanet ayı hilalin
+/// görülebilirliğine göre başlatır; aritmetik takvim bu dönemde günlerin
+/// yarısından fazlasında bir gün sapar. Tablo dışındaki tarihlerde yine de
+/// aritmetik hesaba düşülür — 2035'ten önce tabloyu uzatın.
 class HijriDate {
   final int year;
   final int month; // 1..12
@@ -30,8 +33,40 @@ class HijriDate {
   /// "4 Muharrem 1448" gibi biçimlendirilmiş çıktı.
   String formatTr() => '$day $monthNameTr $year';
 
+  /// Tablonun ilk günü: 1 Muharrem 1446.
+  static final DateTime _tableStart = DateTime.utc(2024, 7, 7);
+  static const int _tableFirstYear = 1446;
+
+  /// Her hicri yılın ay uzunlukları (Muharrem → Zilhicce).
+  static const List<List<int>> _monthLengths = [
+    [29, 30, 30, 30, 29, 30, 30, 29, 29, 30, 29, 29], // 1446
+    [30, 29, 30, 30, 29, 30, 30, 30, 29, 29, 30, 29], // 1447
+    [29, 30, 29, 30, 29, 30, 30, 30, 29, 30, 29, 30], // 1448
+    [29, 29, 30, 29, 30, 29, 30, 30, 29, 30, 30, 29], // 1449
+    [30, 29, 29, 30, 29, 30, 29, 30, 29, 30, 30, 29], // 1450
+    [30, 30, 29, 29, 30, 29, 30, 29, 30, 29, 30, 29], // 1451
+    [30, 30, 30, 29, 29, 30, 29, 30, 29, 29, 30, 30], // 1452
+    [29, 30, 30, 29, 30, 29, 30, 29, 30, 29, 30, 29], // 1453
+    [30, 29, 30, 29, 30, 30, 29, 30, 29, 30, 29, 30], // 1454
+    [29, 30, 29, 29, 30, 30, 29, 30, 30, 29, 30, 29], // 1455
+    [30, 29, 29, 30, 29, 30, 29, 30, 30, 30, 29, 30], // 1456
+    [29, 30, 29, 29, 30, 29, 30, 29, 30, 30], // 1457 — Şevval sonuna kadar
+  ];
+
   /// Gregoryen tarihi Hicri'ye çevirir.
   factory HijriDate.fromGregorian(DateTime g) {
+    var day =
+        DateTime.utc(g.year, g.month, g.day).difference(_tableStart).inDays;
+    if (day >= 0) {
+      for (var y = 0; y < _monthLengths.length; y++) {
+        for (var m = 0; m < _monthLengths[y].length; m++) {
+          if (day < _monthLengths[y][m]) {
+            return HijriDate(_tableFirstYear + y, m + 1, day + 1);
+          }
+          day -= _monthLengths[y][m];
+        }
+      }
+    }
     final jd = _gregorianToJD(g.year, g.month, g.day);
     return _jdToHijri(jd);
   }

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:kaza_takip/core/constants/app_constants.dart';
@@ -24,6 +26,7 @@ class KazaBloc extends Bloc<KazaEvent, KazaState> {
         super(const KazaInitial()) {
     on<CalculateInitialDebt>(_onCalculate);
     on<SaveCalculatedDebt>(_onSave);
+    on<DiscardCalculation>(_onDiscard);
     on<LoadKazaMetrics>(_onLoad);
     on<TogglePrayerComplete>(_onToggle);
     on<ChangePlanMode>(_onModeChange);
@@ -41,6 +44,7 @@ class KazaBloc extends Bloc<KazaEvent, KazaState> {
         pubertyAge: event.pubertyAge,
         prayerStartDate: event.startDate,
         estimatedOffDays: event.offDays,
+        hayzDaysPerMonth: event.hayzDaysPerMonth,
       );
       emit(KazaCalculated(result));
     } catch (e) {
@@ -60,25 +64,30 @@ class KazaBloc extends Bloc<KazaEvent, KazaState> {
       final userId = await _userRepo.getOrCreateAnonymousUserId();
       final breakdown = calculated.result.breakdown;
 
-      // Toplam borçları metriğe aktar — tamamlanan sıfır başlıyor.
+      // Yeniden hesaplamada daha önce kılınan kazalar ve tempo korunur.
+      final previous = await _kazaRepo.getMetrics(userId);
+      final previousPlan = await _kazaRepo.getUserPlan(userId);
       final metrics = KazaMetrics(
         totalDebts: Map<String, int>.from(breakdown),
-        completedDebts: {for (final k in breakdown.keys) k: 0},
+        completedDebts: {
+          for (final e in breakdown.entries)
+            e.key: math.min(previous.completedDebts[e.key] ?? 0, e.value),
+        },
       );
       await _kazaRepo.saveMetrics(userId, metrics);
 
       // Moda göre tahmini bitiş tarihini hesapla.
-      const defaultTarget = 2;
+      final target = previousPlan?.dailyTargetPerVakit ?? 2;
       final finishDate = PrayerCalculator.estimateCompletionDate(
-        remaining: breakdown,
-        dailyTargetPerVakit: defaultTarget,
+        remaining: metrics.remainingDebts,
+        dailyTargetPerVakit: target,
       );
       if (finishDate != null) {
         await _kazaRepo.saveUserPlan(
           userId,
           UserPlan(
             targetMonths: 12,
-            dailyTargetPerVakit: defaultTarget,
+            dailyTargetPerVakit: target,
             estimatedFinishDate: finishDate,
           ),
         );
@@ -89,6 +98,12 @@ class KazaBloc extends Bloc<KazaEvent, KazaState> {
     } catch (e) {
       emit(KazaError('Kaydetme hatası: $e'));
     }
+  }
+
+  Future<void> _onDiscard(
+      DiscardCalculation event, Emitter<KazaState> emit) async {
+    if (state is KazaLoaded) return;
+    add(LoadKazaMetrics(await _userRepo.getOrCreateAnonymousUserId()));
   }
 
   // ── Yükleme (Hive → KazaLoaded) ─────────────────────────────────────────────
@@ -137,9 +152,10 @@ class KazaBloc extends Bloc<KazaEvent, KazaState> {
       final todayCompleted = {
         for (final k in updated.totalDebts.keys) k: loaded.completedTodayFor(k),
       };
-      todayCompleted[event.prayerVakit] =
-          ((todayCompleted[event.prayerVakit] ?? 0) + event.amount)
-              .clamp(0, loaded.dailyTargetPerVakit);
+      final before = todayCompleted[event.prayerVakit] ?? 0;
+      // Tempo gün içinde düşürüldüyse sayı hedefin üstünde kalabilir.
+      todayCompleted[event.prayerVakit] = (before + event.amount)
+          .clamp(0, math.max(before, loaded.dailyTargetPerVakit));
 
       final newLog = DailyLog.fromCounts(
         date: AppDateUtils.today(),
@@ -150,8 +166,9 @@ class KazaBloc extends Bloc<KazaEvent, KazaState> {
       await _kazaRepo.saveDailyLog(loaded.userId, newLog);
 
       // 3. UI'yı anlık güncelle — ağ çağrısı yok.
+      // Seri günlük kayda bağlı; metrik kayıttan sonra okunur.
       emit(loaded.copyWith(
-        metrics: updated,
+        metrics: await _kazaRepo.getMetrics(loaded.userId),
         todayLog: newLog,
         pendingChanges: _kazaRepo.pendingChanges(loaded.userId),
       ));
@@ -189,7 +206,23 @@ class KazaBloc extends Bloc<KazaEvent, KazaState> {
       estimatedFinishDate: finishDate,
     );
     await _kazaRepo.saveUserPlan(loaded.userId, updatedPlan);
-    emit(loaded.copyWith(planMode: event.mode, userPlan: updatedPlan));
+
+    // Hedef değişince bugünün "tamamlandı" durumu da yeni hedefe göre belirlenir.
+    DailyLog? todayLog;
+    if (loaded.todayLog != null && loaded.isTodayLogCurrent) {
+      todayLog = DailyLog.fromCounts(
+        date: loaded.todayLog!.date,
+        completedToday: loaded.todayLog!.completedToday,
+        targetCount: newTarget * loaded.metrics.totalDebts.length,
+      );
+      await _kazaRepo.saveDailyLog(loaded.userId, todayLog);
+    }
+    emit(loaded.copyWith(
+      planMode: event.mode,
+      userPlan: updatedPlan,
+      todayLog: todayLog,
+      metrics: await _kazaRepo.getMetrics(loaded.userId),
+    ));
   }
 
   // ── Bulut senkronu (tek batch) ───────────────────────────────────────────────
@@ -199,8 +232,13 @@ class KazaBloc extends Bloc<KazaEvent, KazaState> {
     final loaded = state;
     if (loaded is! KazaLoaded) return;
     try {
-      await _kazaRepo.syncWithCloud(loaded.userId);
-      emit(loaded.copyWith(pendingChanges: 0));
+      final sent = await _kazaRepo.syncWithCloud(loaded.userId);
+      // Gönderim sürerken işaretleme yapılmış olabilir; güncel durumu kullan.
+      final current = state;
+      if (sent && current is KazaLoaded) {
+        emit(current.copyWith(
+            pendingChanges: _kazaRepo.pendingChanges(current.userId)));
+      }
     } catch (_) {
       // Senkronizasyon başarısız → sessizce devam et, yerel veri sağlam.
     }

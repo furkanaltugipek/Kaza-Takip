@@ -4,6 +4,7 @@ import 'package:kaza_takip/core/di/injection_container.dart';
 import 'package:kaza_takip/core/services/notification_service.dart';
 import 'package:kaza_takip/core/theme/app_colors.dart';
 import 'package:kaza_takip/core/theme/app_text_styles.dart';
+import 'package:kaza_takip/domain/repositories/kaza_repository.dart';
 import 'package:kaza_takip/presentation/blocs/kaza/kaza_bloc.dart';
 import 'package:kaza_takip/presentation/blocs/prayer_time/prayer_time_cubit.dart';
 import 'package:kaza_takip/presentation/pages/wizard/wizard_page.dart';
@@ -29,6 +30,7 @@ class SettingsPage extends StatelessWidget {
               _SettingsTile(
                 icon: Icons.calculate_outlined,
                 title: 'Kaza Borcunu Yeniden Hesapla',
+                subtitle: 'İşaretlediğiniz kazalar korunur',
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => BlocProvider.value(
@@ -38,17 +40,26 @@ class SettingsPage extends StatelessWidget {
                   ),
                 ),
               ),
-              _SettingsTile(
-                icon: Icons.cloud_sync_outlined,
-                title: 'Buluta Yedekle',
-                subtitle:
-                    pending > 0 ? '$pending değişiklik bekliyor' : 'Her şey güncel',
-                trailing: pending > 0
-                    ? const Icon(Icons.cloud_upload, color: AppColors.warning)
-                    : const Icon(Icons.cloud_done, color: AppColors.success),
-                onTap: () =>
-                    context.read<KazaBloc>().add(const SyncDataWithCloud()),
-              ),
+              if (sl<KazaRepository>().isCloudAvailable)
+                _SettingsTile(
+                  icon: Icons.cloud_sync_outlined,
+                  title: 'Buluta Yedekle',
+                  subtitle: pending > 0
+                      ? '$pending değişiklik bekliyor'
+                      : 'Her şey güncel',
+                  trailing: pending > 0
+                      ? const Icon(Icons.cloud_upload, color: AppColors.warning)
+                      : const Icon(Icons.cloud_done, color: AppColors.success),
+                  onTap: () =>
+                      context.read<KazaBloc>().add(const SyncDataWithCloud()),
+                )
+              else
+                const _SettingsTile(
+                  icon: Icons.cloud_off_outlined,
+                  title: 'Bulut yedeği kurulu değil',
+                  subtitle: 'Verileriniz yalnızca bu cihazda saklanıyor',
+                  trailing: SizedBox.shrink(),
+                ),
               _SettingsTile(
                 icon: Icons.info_outline,
                 title: 'Hakkında',
@@ -361,13 +372,13 @@ class _SettingsTile extends StatelessWidget {
   final String title;
   final String? subtitle;
   final Widget? trailing;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   const _SettingsTile({
     required this.icon,
     required this.title,
     this.subtitle,
     this.trailing,
-    required this.onTap,
+    this.onTap,
   });
 
   @override

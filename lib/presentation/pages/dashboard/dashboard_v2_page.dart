@@ -312,7 +312,9 @@ class _CompactStatsRow extends StatelessWidget {
                   ? Icons.local_fire_department_rounded
                   : Icons.auto_awesome_rounded,
               value: '$currentStreak gün',
-              footer: 'En yüksek $longestStreak gün',
+              footer: longestStreak == 0
+                  ? 'Günün hedefi dolunca artar'
+                  : 'En yüksek $longestStreak gün',
             ),
           ),
         ],

@@ -26,6 +26,9 @@ class PrayerCalculator {
   /// [prayerStartDate]  : Date the user began praying regularly.
   /// [estimatedOffDays] : Total excused days to subtract (illness, menstruation,
   ///                      travel, etc.). Defaults to 0.
+  /// [hayzDaysPerMonth] : Average hayz days per month, deducted from puberty
+  ///                      until [prayerStartDate] or age
+  ///                      [PrayerConstants.hayzEndAge]. 0 = not applicable.
   ///
   /// Returns a [KazaCalculationResult] holding total days, per-vakit breakdown,
   /// and total rakats.
@@ -34,6 +37,7 @@ class PrayerCalculator {
     int? pubertyAge,
     required DateTime prayerStartDate,
     int estimatedOffDays = 0,
+    int hayzDaysPerMonth = 0,
   }) {
     final age = pubertyAge ?? defaultPubertyAge;
 
@@ -45,10 +49,18 @@ class PrayerCalculator {
     );
 
     // Days between reaching puberty and starting regular prayer.
-    final rawDays = prayerStartDate.difference(pubertyDate).inDays;
+    final rawDays = _daysBetween(pubertyDate, prayerStartDate);
+
+    final hayzEnd = DateTime(birthDate.year + PrayerConstants.hayzEndAge,
+        birthDate.month, birthDate.day);
+    final hayzWindow = _daysBetween(pubertyDate,
+        hayzEnd.isBefore(prayerStartDate) ? hayzEnd : prayerStartDate);
+    final hayzDays = hayzWindow <= 0
+        ? 0
+        : (hayzWindow / _daysPerMonth * hayzDaysPerMonth).round();
 
     // Subtract excused days; never go below zero.
-    final raw = rawDays - estimatedOffDays;
+    final raw = rawDays - estimatedOffDays - hayzDays;
     final int totalDaysDebt = raw < 0 ? 0 : raw;
 
     // Each vakit is missed once per debt-day.
@@ -61,8 +73,18 @@ class PrayerCalculator {
       pubertyDate: pubertyDate,
       breakdown: breakdown,
       totalRakats: totalDaysDebt * PrayerConstants.totalDailyRakats,
+      hayzDays: hayzDays,
     );
   }
+
+  static const double _daysPerMonth = 30.4375;
+
+  /// Calendar days between two dates. Uses UTC so a daylight-saving change in
+  /// between cannot swallow a day.
+  static int _daysBetween(DateTime from, DateTime to) =>
+      DateTime.utc(to.year, to.month, to.day)
+          .difference(DateTime.utc(from.year, from.month, from.day))
+          .inDays;
 
   // ───────────────────────────────────────────────────────────────────────────
   // Helpers
@@ -128,11 +150,15 @@ class KazaCalculationResult {
   /// Total rakats across all missed prayers (totalDays * 20).
   final int totalRakats;
 
+  /// Days deducted for hayz.
+  final int hayzDays;
+
   const KazaCalculationResult({
     required this.totalDays,
     required this.pubertyDate,
     required this.breakdown,
     required this.totalRakats,
+    this.hayzDays = 0,
   });
 
   /// Total number of individual kaza prayers (6 per day).
@@ -144,6 +170,7 @@ class KazaCalculationResult {
         'pubertyDate': pubertyDate.toIso8601String(),
         'breakdown': breakdown,
         'totalRakats': totalRakats,
+        'hayzDays': hayzDays,
       };
 
   @override

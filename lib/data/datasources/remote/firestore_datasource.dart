@@ -19,6 +19,9 @@ class FirestoreDataSource {
     }
   }
 
+  /// Firebase yapılandırılmış mı? Değilse yazmalar hiçbir yere gitmez.
+  bool get isAvailable => _db != null;
+
   Future<void> syncUserData({
     required String userId,
     KazaMetricsModel? metrics,

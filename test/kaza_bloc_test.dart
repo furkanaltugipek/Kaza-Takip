@@ -26,7 +26,12 @@ void main() {
   late _KazaRepo repo;
   late KazaBloc bloc;
 
-  setUpAll(() => registerFallbackValue(yesterday));
+  setUpAll(() {
+    registerFallbackValue(yesterday);
+    registerFallbackValue(metrics);
+    registerFallbackValue(UserPlan.initial());
+    registerFallbackValue(now);
+  });
 
   setUp(() {
     repo = _KazaRepo();
@@ -66,5 +71,68 @@ void main() {
 
     expect(after.completedTodayFor('fajr'), 0);
     expect(after.completedTodayFor('dhuhr'), 1);
+  });
+
+  test('yeniden hesaplamada kılınan kazalar ve tempo korunur', () async {
+    final user = _UserRepo();
+    when(user.getOrCreateAnonymousUserId).thenAnswer((_) async => 'u');
+    when(() => repo.getMetrics(any())).thenAnswer((_) async => const KazaMetrics(
+          totalDebts: {'fajr': 5000},
+          completedDebts: {'fajr': 120, 'dhuhr': 9999},
+        ));
+    when(() => repo.getUserPlan(any())).thenAnswer(
+        (_) async => UserPlan.initial().copyWith(dailyTargetPerVakit: 4));
+    when(() => repo.getDailyLogs(any(), any())).thenAnswer((_) async => []);
+    when(() => repo.saveMetrics(any(), any())).thenAnswer((_) async {});
+    when(() => repo.saveUserPlan(any(), any())).thenAnswer((_) async {});
+    final b = KazaBloc(kazaRepository: repo, userRepository: user);
+    addTearDown(b.close);
+
+    b.add(CalculateInitialDebt(
+      birthDate: DateTime(1990, 5, 15),
+      pubertyAge: 12,
+      startDate: DateTime(2015),
+      hayzDaysPerMonth: 7,
+    ));
+    await b.stream.firstWhere((s) => s is KazaCalculated);
+    b.add(const SaveCalculatedDebt());
+    await b.stream.firstWhere((s) => s is KazaLoaded);
+
+    final saved = verify(() => repo.saveMetrics('u', captureAny()))
+        .captured
+        .single as KazaMetrics;
+    expect(saved.totalDebts['fajr'], 4614 - 1061);
+    expect(saved.completedDebts['fajr'], 120);
+    expect(saved.completedDebts['dhuhr'], 4614 - 1061); // toplamı aşamaz
+    final plan = verify(() => repo.saveUserPlan('u', captureAny()))
+        .captured
+        .single as UserPlan;
+    expect(plan.dailyTargetPerVakit, 4);
+  });
+
+  test('yarıda bırakılan hesap kayıtlı duruma döner', () async {
+    final user = _UserRepo();
+    when(user.getOrCreateAnonymousUserId).thenAnswer((_) async => 'u');
+    when(() => repo.getUserPlan(any())).thenAnswer((_) async => null);
+    when(() => repo.getDailyLogs(any(), any())).thenAnswer((_) async => []);
+    final b = KazaBloc(kazaRepository: repo, userRepository: user);
+    addTearDown(b.close);
+
+    b.add(CalculateInitialDebt(
+        birthDate: DateTime(1990), startDate: DateTime(2015)));
+    await b.stream.firstWhere((s) => s is KazaCalculated);
+    b.add(const DiscardCalculation());
+    final s = await b.stream.firstWhere((s) => s is KazaLoaded) as KazaLoaded;
+    expect(s.metrics, metrics);
+  });
+
+  test('bulut kurulu değilken bekleyen değişiklik sıfırlanmaz', () async {
+    when(() => repo.syncWithCloud(any())).thenAnswer((_) async => false);
+    const loaded = KazaLoaded(userId: 'u', metrics: metrics, pendingChanges: 7);
+    bloc.emit(loaded);
+    bloc.add(const SyncDataWithCloud());
+    await untilCalled(() => repo.syncWithCloud('u'));
+    await pumpEventQueue();
+    expect(bloc.state, loaded);
   });
 }
