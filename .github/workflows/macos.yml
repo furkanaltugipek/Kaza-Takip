@@ -1,0 +1,66 @@
+name: macOS uygulaması
+
+on:
+  push:
+    paths:
+      - 'lib/**'
+      - 'assets/**'
+      - 'macos/**'
+      - 'test/**'
+      - 'pubspec.*'
+      - '.github/workflows/macos.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.50.4
+  APP: build/macos/Build/Products/Release/Kaza Takip.app
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Flutter kur
+        run: |
+          git clone --depth 1 -b "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - run: flutter pub get
+      - run: flutter test --no-pub
+      - run: flutter build macos --release --no-pub
+
+      - name: Uygulama açılıyor mu?
+        run: |
+          mkdir -p out
+          codesign --verify --deep --strict "$APP"
+          codesign -d --entitlements - "$APP"
+          lipo -archs "$APP/Contents/MacOS/Kaza Takip"
+          "$APP/Contents/MacOS/Kaza Takip" > out/app.log 2>&1 &
+          pid=$!
+          sleep 25
+          screencapture -x out/ekran.png || true
+          cat out/app.log
+          kill -0 "$pid"
+          kill "$pid"
+
+      - name: DMG hazırla
+        run: |
+          mkdir dmg
+          ditto "$APP" "dmg/Kaza Takip.app"
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname "Kaza Takip" -srcfolder dmg -ov -format UDZO out/Kaza-Takip-macOS.dmg
+          ls -lh out
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Kaza-Takip-macOS
+          path: out

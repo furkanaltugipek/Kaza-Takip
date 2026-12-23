@@ -54,7 +54,8 @@ class PrayerTimeModel {
 
     return PrayerTimeModel(
       date: date,
-      imsak: hhmm(timings['Imsak'] as String),
+      // Aladhan'ın 'Imsak' alanı Fajr - 10 dk'dır; Diyanet imsakı Fajr'a denktir.
+      imsak: hhmm(timings['Fajr'] as String),
       gunes: hhmm(timings['Sunrise'] as String),
       dhuhr: hhmm(timings['Dhuhr'] as String),
       asr: hhmm(timings['Asr'] as String),

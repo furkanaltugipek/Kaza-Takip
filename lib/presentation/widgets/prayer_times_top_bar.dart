@@ -447,7 +447,9 @@ class _CountdownCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = _vakitLabels[vakitKey] ?? '';
+    // Güneş–öğle arasında çıkacak bir vakit yok; öğlenin girişine sayılır.
+    final beforeDhuhr = vakitKey == 'gunes';
+    final label = beforeDhuhr ? 'Öğle' : _vakitLabels[vakitKey] ?? '';
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
@@ -493,7 +495,9 @@ class _CountdownCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Text(
-                  'VAKTİN ÇIKMASINA KALAN SÜRE',
+                  beforeDhuhr
+                      ? 'VAKTİN GİRMESİNE KALAN SÜRE'
+                      : 'VAKTİN ÇIKMASINA KALAN SÜRE',
                   style: AppTextStyles.bodySmall.copyWith(
                     color: AppColors.matteGoldDark,
                     fontWeight: FontWeight.w700,

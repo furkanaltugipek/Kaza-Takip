@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_compass/flutter_compass.dart';
 import 'package:geolocator/geolocator.dart';
@@ -24,6 +25,11 @@ class _CompassPageState extends State<CompassPage> {
   double? _heading; // cihazın baktığı yön (manyetik kuzey'e göre)
   StreamSubscription<CompassEvent>? _sub;
   bool _sensorAvailable = true;
+
+  /// Masaüstünde manyetometre yok; kuzey yukarıda sabit bir pusula gösterilir.
+  static bool get _hasCompassHardware =>
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
 
   @override
   void initState() {
@@ -79,6 +85,10 @@ class _CompassPageState extends State<CompassPage> {
   }
 
   void _startCompass() {
+    if (!_hasCompassHardware) {
+      setState(() => _heading = 0);
+      return;
+    }
     final stream = FlutterCompass.events;
     if (stream == null) {
       setState(() => _sensorAvailable = false);
@@ -166,6 +176,7 @@ class _CompassPageState extends State<CompassPage> {
             heading: heading,
             qibla: qibla,
             isAligned: isAligned,
+            showHeading: _hasCompassHardware,
           ),
           const SizedBox(height: 12),
           Expanded(
@@ -189,7 +200,10 @@ class _CompassPageState extends State<CompassPage> {
               ),
             ),
           ),
-          _Footer(isAligned: isAligned, deltaDeg: aligned360),
+          if (_hasCompassHardware)
+            _Footer(isAligned: isAligned, deltaDeg: aligned360)
+          else
+            _FixedNorthFooter(qibla: qibla),
           const SizedBox(height: 24),
         ],
       ),
@@ -203,10 +217,12 @@ class _StatBar extends StatelessWidget {
   final double heading;
   final double qibla;
   final bool isAligned;
+  final bool showHeading;
   const _StatBar({
     required this.heading,
     required this.qibla,
     required this.isAligned,
+    required this.showHeading,
   });
 
   @override
@@ -215,8 +231,10 @@ class _StatBar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 24),
       child: Row(
         children: [
-          _Chip(label: 'Cihaz', value: '${heading.toStringAsFixed(0)}°'),
-          const SizedBox(width: 8),
+          if (showHeading) ...[
+            _Chip(label: 'Cihaz', value: '${heading.toStringAsFixed(0)}°'),
+            const SizedBox(width: 8),
+          ],
           _Chip(label: 'Kıble', value: '${qibla.toStringAsFixed(0)}°'),
           const Spacer(),
           if (isAligned)
@@ -308,6 +326,25 @@ class _Footer extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Pusula sensörü olmayan cihazlar (Mac) için açıklama.
+class _FixedNorthFooter extends StatelessWidget {
+  final double qibla;
+  const _FixedNorthFooter({required this.qibla});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 32),
+      child: Text(
+        'Bu cihazda pusula sensörü yok; ekranda kuzey (K) hep yukarıdadır. '
+        'Kıble, kuzeyden saat yönünde ${qibla.toStringAsFixed(0)}° yönündedir.',
+        style: AppTextStyles.bodyMedium,
+        textAlign: TextAlign.center,
       ),
     );
   }

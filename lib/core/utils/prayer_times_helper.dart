@@ -25,14 +25,14 @@ class DailyPrayerTimes {
     required this.nextImsak,
   });
 
-  /// İçinde bulunulan vakit (kaza UI'sındaki 6'lı anahtar setiyle birebir).
+  /// İçinde bulunulan vakit; güneş–öğle arası için 'gunes' döner.
   /// Sabah vakti: imsak..gunes; Öğle: dhuhr..asr; İkindi: asr..maghrib;
   /// Akşam: maghrib..isha; Yatsı: isha..nextImsak.
-  /// (gunes..dhuhr arası "kerahat" — bir sonraki vakte gerisayım yaparız.)
+  /// gunes..dhuhr arasında farz vakti yoktur, öğleye geri sayılır.
   String currentVakitKey(DateTime now) {
     if (now.isBefore(imsak)) return 'isha';
     if (now.isBefore(gunes)) return 'fajr';
-    if (now.isBefore(dhuhr)) return 'fajr'; // kerahat — yine sabah vakti say
+    if (now.isBefore(dhuhr)) return 'gunes'; // sabah vakti çıktı, öğle bekleniyor
     if (now.isBefore(asr)) return 'dhuhr';
     if (now.isBefore(maghrib)) return 'asr';
     if (now.isBefore(isha)) return 'maghrib';

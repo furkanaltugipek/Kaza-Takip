@@ -1,4 +1,5 @@
 import 'package:adhan/adhan.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,6 +18,9 @@ class NotificationService {
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
   final SharedPreferences _prefs;
+
+  /// Manevi mesajların kaç gün önceden planlandığı.
+  static const int _spiritualDays = 14;
 
   bool _initialized = false;
 
@@ -59,13 +63,17 @@ class NotificationService {
     }
 
     const android = AndroidInitializationSettings('@mipmap/ic_launcher');
-    const ios = DarwinInitializationSettings(
+    const darwin = DarwinInitializationSettings(
       requestAlertPermission: false,
       requestBadgePermission: false,
       requestSoundPermission: false,
     );
     await _plugin.initialize(
-      const InitializationSettings(android: android, iOS: ios),
+      const InitializationSettings(
+        android: android,
+        iOS: darwin,
+        macOS: darwin,
+      ),
     );
     _initialized = true;
   }
@@ -79,22 +87,29 @@ class NotificationService {
 
   Future<bool> requestPermissions() async {
     await init();
-    final android = _plugin.resolvePlatformSpecificImplementation<
-        AndroidFlutterLocalNotificationsPlugin>();
-    final androidGranted =
-        await android?.requestNotificationsPermission() ?? true;
-    await android?.requestExactAlarmsPermission();
-
-    final ios = _plugin.resolvePlatformSpecificImplementation<
-        IOSFlutterLocalNotificationsPlugin>();
-    final iosGranted = await ios?.requestPermissions(
-          alert: true,
-          badge: true,
-          sound: true,
-        ) ??
-        true;
-
-    return androidGranted || iosGranted;
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.android:
+        final android = _plugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+        final granted =
+            await android?.requestNotificationsPermission() ?? false;
+        await android?.requestExactAlarmsPermission();
+        return granted;
+      case TargetPlatform.iOS:
+        final ios = _plugin.resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin>();
+        return await ios?.requestPermissions(
+                alert: true, badge: true, sound: true) ??
+            false;
+      case TargetPlatform.macOS:
+        final macos = _plugin.resolvePlatformSpecificImplementation<
+            MacOSFlutterLocalNotificationsPlugin>();
+        return await macos?.requestPermissions(
+                alert: true, badge: true, sound: true) ??
+            false;
+      default:
+        return false;
+    }
   }
 
   // ── Aç / Kapa ───────────────────────────────────────────────────────────────
@@ -131,9 +146,14 @@ class NotificationService {
   Future<void> disableSpiritual() async {
     await _prefs.setBool(
         AppConstants.prefSpiritualNotificationsEnabled, false);
-    // id aralığı: 1000-2999 (14 gün × 2 slot = 28 bildirim).
-    for (var i = 1000; i < 3000; i++) {
-      await _plugin.cancel(i);
+    await _cancelSpiritual();
+  }
+
+  /// Sabah 1000+gün, akşam 2000+gün id'li bildirimleri iptal eder.
+  Future<void> _cancelSpiritual({int days = _spiritualDays}) async {
+    for (var d = 0; d < days; d++) {
+      await _plugin.cancel(1000 + d);
+      await _plugin.cancel(2000 + d);
     }
   }
 
@@ -226,14 +246,11 @@ class NotificationService {
   /// Sabah 09:30 (ve seçilirse akşam 21:00) için önümüzdeki [days] güne
   /// manevi mesaj zamanlar. Her güne ayet/hadis/Mevlana/Gazali/Risale
   /// kategorilerinden farklı bir parça seçilir (DailySeed deterministik).
-  Future<void> rescheduleSpiritual({int days = 14}) async {
+  Future<void> rescheduleSpiritual({int days = _spiritualDays}) async {
     await init();
     if (!isSpiritualEnabled) return;
 
-    // 1000-2999 aralığını temizle.
-    for (var i = 1000; i < 3000; i++) {
-      await _plugin.cancel(i);
-    }
+    await _cancelSpiritual(days: days);
 
     final freq = spiritualFrequency.clamp(1, 2);
     final now = DateTime.now();
@@ -282,6 +299,7 @@ class NotificationService {
         styleInformation: BigTextStyleInformation(''),
       ),
       iOS: DarwinNotificationDetails(),
+      macOS: DarwinNotificationDetails(),
     );
 
     await _plugin.zonedSchedule(
@@ -322,6 +340,7 @@ class NotificationService {
         priority: Priority.high,
       ),
       iOS: DarwinNotificationDetails(),
+      macOS: DarwinNotificationDetails(),
     );
 
     await _plugin.zonedSchedule(

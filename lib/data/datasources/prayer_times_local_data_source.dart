@@ -5,7 +5,7 @@ import 'package:kaza_takip/data/models/prayer_time_model.dart';
 
 /// Aladhan aylık dizisini Hive'da saklar/okur.
 ///
-/// Anahtar formatı: `<cityKey>_<yyyy-MM>`. `cityKey` = küçük harfli, boşlukları
+/// Anahtar formatı: `<cityKey>_v2_<yyyy-MM>`. `cityKey` = küçük harfli, boşlukları
 /// "_" ile değiştirilmiş şehir adı — Türkçe karakterler korunur.
 class PrayerTimesLocalDataSource {
   final HiveLocalDataSource _hive;
@@ -18,8 +18,9 @@ class PrayerTimesLocalDataSource {
   static String monthKey(int year, int month) =>
       '$year-${month.toString().padLeft(2, '0')}';
 
+  // v2: imsak alanı düzeltildi; eski (10 dk erken) kayıtlar okunmaz.
   static String _composite(String city, int year, int month) =>
-      '${cityKey(city)}_${monthKey(year, month)}';
+      '${cityKey(city)}_v2_${monthKey(year, month)}';
 
   /// Belirli ayı önbellekten getirir; yoksa null döner.
   List<PrayerTimeModel>? getMonth({
