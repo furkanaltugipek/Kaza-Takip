@@ -56,9 +56,23 @@ class KazaLoaded extends KazaState {
         _ => 2, // MEDIUM
       };
 
+  /// Kayıtlı günlük hedefin karşılık geldiği mod.
+  static String modeForTarget(int? target) => switch (target) {
+        1 => 'EASY',
+        4 => 'HARD',
+        _ => 'MEDIUM',
+      };
+
+  /// Yüklü günlük kayıt bugüne mi ait? Uygulama gece yarısını açık
+  /// geçirirse dünün kaydı bellekte kalır.
+  bool get isTodayLogCurrent {
+    final log = todayLog;
+    return log == null || AppDateUtils.isSameDay(log.date, DateTime.now());
+  }
+
   /// Bugünün o vakit için tamamlama sayısı.
   int completedTodayFor(String vakit) =>
-      todayLog?.completedToday[vakit] ?? 0;
+      isTodayLogCurrent ? todayLog?.completedToday[vakit] ?? 0 : 0;
 
   KazaLoaded copyWith({
     KazaMetrics? metrics,

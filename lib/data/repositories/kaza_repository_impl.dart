@@ -1,5 +1,6 @@
 import 'package:kaza_takip/core/constants/app_constants.dart';
 import 'package:kaza_takip/core/utils/date_utils.dart';
+import 'package:kaza_takip/core/utils/streak_calculator.dart';
 import 'package:kaza_takip/data/datasources/local/hive_datasource.dart';
 import 'package:kaza_takip/data/datasources/remote/firestore_datasource.dart';
 import 'package:kaza_takip/data/models/daily_log_model.dart';
@@ -27,8 +28,18 @@ class KazaRepositoryImpl implements KazaRepository {
 
   @override
   Future<KazaMetrics> getMetrics(String userId) async {
-    final model = local.getMetrics(userId);
-    return model?.toEntity() ?? KazaMetrics.empty();
+    final metrics =
+        local.getMetrics(userId)?.toEntity() ?? KazaMetrics.empty();
+    final streak = StreakCalculator.fromCompletedDays(
+      local
+          .getDailyLogsForUser(userId)
+          .where((l) => l.status == DailyStatus.completed.value)
+          .map((l) => l.date),
+    );
+    return metrics.copyWith(
+      currentStreak: streak.current,
+      longestStreak: streak.longest,
+    );
   }
 
   @override
@@ -88,9 +99,17 @@ class KazaRepositoryImpl implements KazaRepository {
   int pendingChanges(String userId) => local.getPendingSyncCount(userId);
 
   @override
-  Future<void> syncWithCloud(String userId) async {
+  bool get isCloudAvailable => remote.isAvailable;
+
+  @override
+  Future<bool> syncWithCloud(String userId) async {
+    // Bulut kurulu değilse hiçbir şey gitmedi; sayaç da sıfırlanmamalı.
+    if (!isCloudAvailable) return false;
+
     // Biriken TÜM yerel durumu TEK batch ile gönder.
-    final metrics = local.getMetrics(userId);
+    final metrics = local.getMetrics(userId) == null
+        ? null
+        : KazaMetricsModel.fromEntity(await getMetrics(userId));
     final plan = local.getUserPlan(userId);
     final logs = local.getDailyLogsForUser(userId);
 
@@ -102,6 +121,7 @@ class KazaRepositoryImpl implements KazaRepository {
     );
 
     await local.resetPendingSync(userId);
+    return true;
   }
 
   @override
