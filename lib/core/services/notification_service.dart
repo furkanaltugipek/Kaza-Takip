@@ -62,7 +62,7 @@ class NotificationService {
       // Bölge çözülemezse UTC'de kal.
     }
 
-    const android = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const android = AndroidInitializationSettings('kaza_notification');
     const darwin = DarwinInitializationSettings(
       requestAlertPermission: false,
       requestBadgePermission: false,
